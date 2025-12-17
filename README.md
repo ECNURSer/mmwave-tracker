@@ -74,30 +74,40 @@
 
 #### 4.2.1 状态向量
 采用恒速模型（CV）：
-$$ \mathbf{x} = [p_x, p_y, p_z, v_x, v_y, v_z]^T $$
+```
+\mathbf{x} = [p_x, p_y, p_z, v_x, v_y, v_z]^T
+```
 
 #### 4.2.2 状态转移模型
-$$ \mathbf{x}_k = \mathbf{F} \mathbf{x}_{k-1} + \mathbf{w}_{k-1} $$
+```
+\mathbf{x}_k = \mathbf{F} \mathbf{x}_{k-1} + \mathbf{w}_{k-1}
+```
 
 其中：
-$$ \mathbf{F} = \begin{bmatrix}
+```
+\mathbf{F} = \begin{bmatrix}
 1 & 0 & 0 & \Delta t & 0 & 0 \\
 0 & 1 & 0 & 0 & \Delta t & 0 \\
 0 & 0 & 1 & 0 & 0 & \Delta t \\
 0 & 0 & 0 & 1 & 0 & 0 \\
 0 & 0 & 0 & 0 & 1 & 0 \\
 0 & 0 & 0 & 0 & 0 & 1
-\end{bmatrix} $$
+\end{bmatrix}
+```
 
 ### 4.3 量测模型（非线性）
 量测向量：
-$$ \mathbf{z} = [range, azimuth, elevation, velocity]^T $$
+```
+\mathbf{z} = [range, azimuth, elevation, velocity]^T
+```
 
 量测函数：
-$$ r = \sqrt{x^2 + y^2 + z^2} $$
-$$ az = \tan^{-1}(y, x) $$
-$$ el = \tan^{-1}(z, \sqrt{x^2 + y^2}) $$
-$$ v = \frac{x \cdot v_x + y \cdot v_y + z \cdot v_z}{r} $$
+```
+r = \sqrt{x^2 + y^2 + z^2}
+az = \tan^{-1}(y, x)
+el = \tan^{-1}(z, \sqrt{x^2 + y^2})
+v = \frac{x \cdot v_x + y \cdot v_y + z \cdot v_z}{r}
+```
 
 采用扩展卡尔曼滤波（EKF）。
 
@@ -105,9 +115,11 @@ $$ v = \frac{x \cdot v_x + y \cdot v_y + z \cdot v_z}{r} $$
 
 ### 5.1 坐标变换
 将极坐标量测转换为笛卡尔坐标：
-$$ x = r \cos(el) \cos(az) $$
-$$ y = r \cos(el) \sin(az) $$
-$$ z = r \sin(el) $$
+```
+x = r \cos(el) \cos(az)
+y = r \cos(el) \sin(az)
+z = r \sin(el)
+```
 
 ### 5.2 点云过滤策略
 - SNR 门限过滤
