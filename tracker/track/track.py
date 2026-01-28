@@ -1,89 +1,93 @@
 from enum import Enum
 import numpy as np
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from tracker.filters.ekf import ExtendedKalmanFilter
+from tracker.utils.geometry import polar_to_cartesian, radial_velocity_to_cartesian
+
 
 class TrackState(Enum):
     TENTATIVE = 1
     CONFIRMED = 2
     DELETED = 3
 
+
 class Track:
-    def __init__(self, initial_detection, track_id, ekf_params=None):
+    def __init__(self, initial_detection, track_id, ekf_params=None, track_params=None):
         self.id = track_id
         self.state = TrackState.TENTATIVE
         self.age = 0
         self.hits = 0
         self.misses = 0
 
-        # EKF滤波器
+        track_params = track_params or {}
+        self.confirm_hits = int(track_params.get("confirm_hits", 3))
+        self.max_misses = int(track_params.get("max_misses", 8))
+        self.max_history = int(track_params.get("max_history", 100))
+
         self.ekf = ExtendedKalmanFilter(**(ekf_params or {}))
 
-        # 初始状态
-        x, y, z = initial_detection['x'], initial_detection['y'], initial_detection['z']
-        v = initial_detection['velocity']
-        # 假设初始速度为测量速度方向
-        vx = v * x / np.sqrt(x**2 + y**2 + z**2) if np.sqrt(x**2 + y**2 + z**2) > 0 else 0
-        vy = v * y / np.sqrt(x**2 + y**2 + z**2) if np.sqrt(x**2 + y**2 + z**2) > 0 else 0
-        vz = v * z / np.sqrt(x**2 + y**2 + z**2) if np.sqrt(x**2 + y**2 + z**2) > 0 else 0
+        r = initial_detection["range"]
+        az = initial_detection["azimuth"]
+        el = initial_detection["elevation"]
+        vr = initial_detection["velocity"]
 
-        self.state_vector = np.array([x, y, z, vx, vy, vz])
-        self.covariance = self.ekf.P
+        x, y, z = polar_to_cartesian(r, az, el)
+        vx, vy, vz = radial_velocity_to_cartesian(vr, az, el)
 
-        # 轨迹历史
-        self.history = [self.state_vector.copy()]
+        self.state_vector = np.array([x, y, z, vx, vy, vz], dtype=float)
+        self.covariance = np.eye(6)
+        self.history = [self.state_vector[:3].copy()]
 
     def predict(self):
-        """预测步骤"""
-        self.state_vector, self.covariance = self.ekf.predict(self.state_vector)
+        self.state_vector, self.covariance = self.ekf.predict(self.state_vector, self.covariance)
         self.age += 1
+        self._append_history()
 
     def update(self, detection):
-        """更新步骤"""
-        # 检测已经是极坐标格式，直接使用
-        r = detection['range']
-        az = detection['azimuth']
-        el = detection['elevation']
-        v = detection['velocity']
-
-        measurement = np.array([r, az, el, v])
-
-        self.state_vector, self.covariance = self.ekf.update(self.state_vector, self.covariance, measurement)
+        measurement = np.array([
+            detection["range"],
+            detection["azimuth"],
+            detection["elevation"],
+            detection["velocity"],
+        ])
+        self.state_vector, self.covariance = self.ekf.update(
+            self.state_vector,
+            self.covariance,
+            measurement,
+        )
         self.hits += 1
         self.misses = 0
-        self.history.append(self.state_vector.copy())
+        self._append_history()
 
-        # 状态转换
-        if self.state == TrackState.TENTATIVE and self.hits >= 3:
+        if self.state == TrackState.TENTATIVE and self.hits >= self.confirm_hits:
             self.state = TrackState.CONFIRMED
 
     def miss(self):
-        """未关联到检测"""
         self.misses += 1
-        if self.misses >= 5:  # max_misses
+        if self.misses >= self.max_misses:
             self.state = TrackState.DELETED
 
-    def get_position(self):
-        """获取当前位置"""
-        return self.state_vector[:3]
+    def predict_measurement(self):
+        z_pred, _, S = self.ekf.predict_measurement(self.state_vector, self.covariance)
+        return z_pred, S
 
-    def get_velocity(self):
-        """获取当前速度"""
-        return self.state_vector[3:]
+    def _append_history(self):
+        self.history.append(self.state_vector[:3].copy())
+        if len(self.history) > self.max_history:
+            self.history.pop(0)
 
     def to_dict(self):
-        """转换为字典格式"""
         return {
-            'target_id': self.id,
-            'x': self.state_vector[0],
-            'y': self.state_vector[1],
-            'z': self.state_vector[2],
-            'vx': self.state_vector[3],
-            'vy': self.state_vector[4],
-            'vz': self.state_vector[5],
-            'confidence': min(1.0, self.hits / (self.hits + self.misses)),
-            'age': self.age
+            "target_id": self.id,
+            "x": float(self.state_vector[0]),
+            "y": float(self.state_vector[1]),
+            "z": float(self.state_vector[2]),
+            "vx": float(self.state_vector[3]),
+            "vy": float(self.state_vector[4]),
+            "vz": float(self.state_vector[5]),
+            "age": int(self.age),
+            "hits": int(self.hits),
+            "misses": int(self.misses),
+            "state": self.state.name,
+            "history": [pos.tolist() for pos in self.history],
         }

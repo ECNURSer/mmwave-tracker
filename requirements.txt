@@ -1,5 +1,5 @@
-PySide2
+PySide6
 pyqtgraph
 numpy
 scipy
-scipy
+PyOpenGL

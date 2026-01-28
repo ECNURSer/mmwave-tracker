@@ -1,40 +1,56 @@
 import csv
-import numpy as np
+
 
 class DataLoader:
-    def __init__(self, file_path=None):
+    def __init__(self, file_path=None, frame_size=100):
         self.file_path = file_path
-        self.data = []
+        self.frame_size = frame_size
+        self.frames = []
+        self.frame_idx = 0
         if file_path:
             self.load_csv(file_path)
 
     def load_csv(self, file_path):
-        """从CSV文件加载检测数据"""
-        self.data = []
-        with open(file_path, 'r') as f:
+        self.file_path = file_path
+        self.frames = []
+        self.frame_idx = 0
+
+        rows = []
+        with open(file_path, "r", newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
+                frame = row.get("frame")
+                if frame is not None and frame != "":
+                    frame = int(frame)
                 detection = {
-                    'beam_id': int(row['beam_id']),
-                    'range': float(row['range']),
-                    'velocity': float(row['velocity']),
-                    'azimuth': float(row['azimuth']),
-                    'elevation': float(row['elevation']),
-                    'snr': float(row['SNR'])
+                    "frame": frame,
+                    "beam_id": int(row.get("beam_id", 0)),
+                    "range": float(row["range"]),
+                    "velocity": float(row["velocity"]),
+                    "azimuth": float(row["azimuth"]),
+                    "elevation": float(row["elevation"]),
+                    "snr": float(row.get("snr", row.get("SNR", 0.0))),
                 }
-                self.data.append(detection)
+                rows.append(detection)
 
-    def get_frame(self, frame_idx):
-        """获取指定帧的数据"""
-        # 假设CSV按帧组织，这里简化返回所有数据作为一帧
-        return self.data
+        if any(row.get("frame") is not None for row in rows):
+            by_frame = {}
+            for row in rows:
+                by_frame.setdefault(row["frame"], []).append(row)
+            self.frames = [by_frame[key] for key in sorted(by_frame.keys())]
+        else:
+            for i in range(0, len(rows), self.frame_size):
+                self.frames.append(rows[i : i + self.frame_size])
 
     def get_all_frames(self):
-        """获取所有帧数据"""
-        # 将数据按每100个点分为一帧
-        frames = []
-        frame_size = 100
-        for i in range(0, len(self.data), frame_size):
-            frame = self.data[i:i + frame_size]
-            frames.append(frame)
-        return frames
+        return self.frames
+
+    def reset(self):
+        self.frame_idx = 0
+
+    def next_frame(self):
+        if not self.frames:
+            return []
+        frame = self.frames[self.frame_idx]
+        self.frame_idx = (self.frame_idx + 1) % len(self.frames)
+        return frame
