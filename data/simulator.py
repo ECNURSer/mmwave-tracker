@@ -27,8 +27,8 @@ class DroneSimulator:
         azimuth_noise=0.01,
         elevation_noise=0.01,
         velocity_noise=0.2,
-        snr_base=30.0,
-        snr_jitter=1.5,
+        snr_base=50,  #30.0
+        snr_jitter=0.5,  #1.5
         clutter_rate=0,
         beams=8,
     ):

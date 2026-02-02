@@ -1,0 +1,9 @@
+# Python generated files
+__pycache__/
+# VS Code files
+.vscode
+# Custom ignores for this project
+data/test_data.csv
+tracker/track
+tracker/filters
+
